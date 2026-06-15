@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>hm-api 控制台</title>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/app.css">
+  <script defer src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <script defer src="/assets/app.js"></script>
+</head>
+<body>
+  <div class="page-grid" aria-hidden="true"></div>
+
+  <main class="shell">
+    <header class="shell-header">
+      <div class="brand">
+        <div class="brand-mark">hm</div>
+        <div>
+          <p class="eyebrow">DevEco Code Gateway</p>
+          <h1>hm-api 控制台</h1>
+        </div>
+      </div>
+      <div id="statusPill" class="status-pill pending">
+        <span></span>
+        检测中
+      </div>
+    </header>
+
+    <section class="metrics-grid" aria-label="调用统计">
+      <article class="metric-tile metric-primary">
+        <div>
+          <p class="eyebrow">Requests</p>
+          <strong id="totalCalls">0</strong>
+        </div>
+        <i data-lucide="activity"></i>
+      </article>
+      <article class="metric-tile">
+        <div>
+          <p class="eyebrow">Tokens</p>
+          <strong id="totalTokens">0</strong>
+        </div>
+        <i data-lucide="hash"></i>
+      </article>
+      <article class="metric-tile">
+        <div>
+          <p class="eyebrow">Success</p>
+          <strong id="successRate">--</strong>
+        </div>
+        <i data-lucide="badge-check"></i>
+      </article>
+      <article class="metric-tile">
+        <div>
+          <p class="eyebrow">Streaming</p>
+          <strong id="streamCalls">0</strong>
+        </div>
+        <i data-lucide="radio"></i>
+      </article>
+    </section>
+
+    <section class="analytics-grid" aria-label="统计图表">
+      <article class="panel chart-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">Daily Usage</p>
+            <h2>调用趋势</h2>
+          </div>
+          <span id="statsUpdatedAt" class="panel-meta">--</span>
+        </div>
+        <div id="dailyChart" class="usage-bars"></div>
+      </article>
+
+      <article class="panel models-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">Models</p>
+            <h2>模型分布</h2>
+          </div>
+        </div>
+        <div id="modelList" class="model-list"></div>
+      </article>
+    </section>
+
+    <section class="workspace" aria-label="控制台">
+      <article class="panel auth-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">Authorization</p>
+            <h2>授权登录</h2>
+          </div>
+          <button id="refreshButton" class="icon-button" type="button" title="刷新状态">
+            <i data-lucide="refresh-cw"></i>
+          </button>
+        </div>
+
+        <div class="identity-block">
+          <div class="identity-icon">
+            <i data-lucide="shield-check"></i>
+          </div>
+          <div>
+            <span class="muted">当前账号</span>
+            <strong id="accountName">未授权</strong>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="proxyInput">上游代理</label>
+          <input id="proxyInput" type="url" placeholder="http://127.0.0.1:7890">
+        </div>
+
+        <div class="field">
+          <label for="aliasInput">账号别名（可选）</label>
+          <input id="aliasInput" type="text" placeholder="如 work / test，便于在账号池区分">
+        </div>
+
+        <div class="button-row">
+          <button id="loginButton" class="primary-button" type="button">
+            <i data-lucide="key-round"></i>
+            授权登录
+          </button>
+          <button id="copyEndpointButton" class="secondary-button" type="button">
+            <i data-lucide="copy"></i>
+            复制 API 地址
+          </button>
+        </div>
+
+        <div class="manual-import">
+          <div id="callbackHint" class="callback-hint">
+            <i data-lucide="radio-tower"></i>
+            <div>
+              <strong id="callbackHintTitle">本机回调桥</strong>
+              <span id="callbackHintBody">云端部署时先复制并运行桥接命令，再点授权登录。</span>
+            </div>
+          </div>
+
+          <div class="bridge-command">
+            <code id="bridgeCommand">uv run hm-api bridge --target ...</code>
+            <button id="copyBridgeButton" class="icon-button" type="button" title="复制桥接命令">
+              <i data-lucide="terminal"></i>
+            </button>
+          </div>
+
+          <div class="field">
+            <label for="manualAuthInput">回调 URL / tempToken</label>
+            <textarea id="manualAuthInput" rows="3" spellcheck="false" placeholder="http://127.0.0.1:8000/callback?tempToken=..."></textarea>
+          </div>
+          <div class="manual-button-row">
+            <button id="pasteAuthButton" class="secondary-button" type="button">
+              <i data-lucide="clipboard-paste"></i>
+              读取剪贴板
+            </button>
+            <button id="importAuthButton" class="secondary-button" type="button">
+              <i data-lucide="upload-cloud"></i>
+              导入授权
+            </button>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel service-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">Runtime</p>
+            <h2>服务状态</h2>
+          </div>
+          <div class="port-chip" id="portChip">--</div>
+        </div>
+
+        <dl class="status-list">
+          <div>
+            <dt>OpenAI 兼容接口</dt>
+            <dd id="endpointText">--</dd>
+          </div>
+          <div>
+            <dt>API Key</dt>
+            <dd id="keyStatus">检测中</dd>
+          </div>
+          <div>
+            <dt>登录凭据</dt>
+            <dd id="credentialStatus">检测中</dd>
+          </div>
+        </dl>
+
+        <div class="signal-strip" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+        </div>
+      </article>
+    </section>
+
+    <section class="panel accounts-panel" aria-label="账号池">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">Account Pool</p>
+          <h2>账号池 <span id="accountCount" class="count-chip">0</span></h2>
+        </div>
+        <button id="refreshAccountsButton" class="icon-button" type="button" title="刷新账号池">
+          <i data-lucide="refresh-cw"></i>
+        </button>
+      </div>
+      <div id="accountList" class="account-list"></div>
+    </section>
+
+    <section class="panel recent-panel" aria-label="最近请求">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">Recent</p>
+          <h2>最近请求</h2>
+        </div>
+      </div>
+      <div id="recentCalls" class="recent-list"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
