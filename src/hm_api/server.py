@@ -585,8 +585,34 @@ def build_app(api_key: str | None = None, proxy: str | None = None) -> FastAPI:
                     await upstream_resp.aclose()
                     if await _try_refresh(store, account):
                         continue
+                    await store.record_usage(account.id, success=False, total_tokens=0)
                     await store.mark_disabled(account.id)
                     last_error = "401"
+                    continue
+
+                # DevEco token 失效常返回 HTTP 200 + JSON errorCode(如 4016),
+                # 既不是标准 401 也不是 SSE。本该吐流式却给了 JSON,解析后按失效/错误换号。
+                if upstream_resp.status_code == 200 and "application/json" in upstream_resp.headers.get("content-type", ""):
+                    raw_err_body = await upstream_resp.aread()
+                    await upstream_resp.aclose()
+                    try:
+                        err_payload = json.loads(raw_err_body)
+                    except (json.JSONDecodeError, UnicodeDecodeError):
+                        err_payload = None
+                    if isinstance(err_payload, dict) and err_payload.get("errorCode") in (4016, "4016"):
+                        if await _try_refresh(store, account):
+                            continue
+                        await store.record_usage(account.id, success=False, total_tokens=0)
+                        await store.mark_disabled(account.id)
+                        last_error = "token invalid (errorCode 4016)"
+                        continue
+                    await store.record_usage(account.id, success=False, total_tokens=0)
+                    record_chat_completion(
+                        model=model, account_id=account.id, stream=True,
+                        status_code=200, duration_ms=_duration_ms(started_at),
+                        error=(str(err_payload)[:200] if err_payload else "non-SSE JSON response"),
+                    )
+                    last_error = "non-SSE JSON response"
                     continue
 
                 # 非 429/401(通常 200)→ 进入流式。此后中途失败不再换号。
@@ -678,17 +704,27 @@ def build_app(api_key: str | None = None, proxy: str | None = None) -> FastAPI:
             if upstream_resp.status_code == 401:
                 if await _try_refresh(store, account):
                     continue
+                await store.record_usage(account.id, success=False, total_tokens=0)
                 await store.mark_disabled(account.id)
                 last_error = "401"
                 continue
 
-            success = upstream_resp.status_code < 400
             content_type = upstream_resp.headers.get("content-type", "")
             response_payload = (
                 upstream_resp.json()
                 if content_type.startswith("application/json")
                 else None
             )
+            # DevEco token 失效:HTTP 200 + body errorCode 4016(非标准 401),触发刷新/换号
+            if isinstance(response_payload, dict) and response_payload.get("errorCode") in (4016, "4016"):
+                if await _try_refresh(store, account):
+                    continue
+                await store.record_usage(account.id, success=False, total_tokens=0)
+                await store.mark_disabled(account.id)
+                last_error = "token invalid (errorCode 4016)"
+                continue
+
+            success = upstream_resp.status_code < 400
             usage = extract_usage(response_payload)
             await store.record_usage(
                 account.id, success=success, total_tokens=usage["total_tokens"]
